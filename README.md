@@ -46,6 +46,8 @@ The database readiness endpoint is available at `http://localhost:8000/health/da
 
 Apply `alembic upgrade head` as an explicit deployment step before starting a production API release. This keeps schema changes observable and separate from application startup.
 
+Prometheus-compatible HTTP metrics are available at `http://localhost:8000/metrics`. Responses include an `X-Request-ID` header which is also included in structured logs, enabling correlation between browser/API errors and collected logs.
+
 Alternatively, copy `.env.example` to `.env` and run:
 
 ```bash

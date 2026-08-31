@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.router import api_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging
+from app.core.observability import ObservabilityMiddleware
 
 settings = get_settings()
 configure_logging(settings.log_level)
@@ -23,6 +24,7 @@ async def lifespan(_: FastAPI):
 def create_application() -> FastAPI:
     """Create and configure the FastAPI application."""
     application = FastAPI(title="RideSync API", version="0.1.0", lifespan=lifespan)
+    application.add_middleware(ObservabilityMiddleware)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_cors_origins,

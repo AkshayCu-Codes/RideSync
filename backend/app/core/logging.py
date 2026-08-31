@@ -3,6 +3,8 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
+from app.core.observability import get_request_id
+
 
 class JsonFormatter(logging.Formatter):
     """Format application log records as one JSON object per line."""
@@ -14,6 +16,9 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
+        request_id = get_request_id()
+        if request_id:
+            payload["request_id"] = request_id
 
         if record.exc_info:
             payload["exception"] = self.formatException(record.exc_info)
