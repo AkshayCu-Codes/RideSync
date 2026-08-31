@@ -27,6 +27,7 @@ def test_database_connection_runs_readiness_query() -> None:
 
 
 def test_database_health_endpoint_returns_healthy_for_available_database() -> None:
+    original_overrides = app.dependency_overrides.copy()
     app.dependency_overrides[get_database_engine] = HealthyDatabaseEngine
 
     try:
@@ -34,6 +35,7 @@ def test_database_health_endpoint_returns_healthy_for_available_database() -> No
             response = client.get("/health/database")
     finally:
         app.dependency_overrides.clear()
+        app.dependency_overrides.update(original_overrides)
 
     assert response.status_code == 200
     assert response.json() == {"status": "healthy"}

@@ -2,6 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
+from starlette.concurrency import run_in_threadpool
 
 from app.api.dependencies import get_ride_connection_manager, get_ride_service
 from app.api.v1.schemas.rides import (
@@ -14,13 +15,13 @@ from app.api.v1.schemas.rides import (
 from app.realtime.protocol import LocationUpdateMessage, RideLocationSnapshotMessage
 from app.realtime.ride_connection_manager import RideConnectionManager
 from app.services.ride_service import (
-    InMemoryRideService,
     ParticipantNotFoundError,
     RideNotFoundError,
+    SqlAlchemyRideService,
 )
 
 router = APIRouter(prefix="/rides", tags=["rides"])
-RideService = Annotated[InMemoryRideService, Depends(get_ride_service)]
+RideService = Annotated[SqlAlchemyRideService, Depends(get_ride_service)]
 RideConnectionManagerDependency = Annotated[
     RideConnectionManager, Depends(get_ride_connection_manager)
 ]
@@ -32,7 +33,7 @@ async def create_ride(
     ride_service: RideService,
 ) -> RideResponse:
     """Create a new ride session."""
-    return ride_service.create_ride(request.name)
+    return await run_in_threadpool(ride_service.create_ride, request.name)
 
 
 @router.post(
@@ -47,7 +48,7 @@ async def join_ride(
 ) -> ParticipantResponse:
     """Add a participant to a ride session."""
     try:
-        return ride_service.join_ride(ride_id, request.display_name)
+        return await run_in_threadpool(ride_service.join_ride, ride_id, request.display_name)
     except RideNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ride not found.") from error
 
@@ -64,7 +65,7 @@ async def leave_ride(
 ) -> LeaveRideResponse:
     """Remove a participant from a ride session."""
     try:
-        ride_service.leave_ride(ride_id, participant_id)
+        await run_in_threadpool(ride_service.leave_ride, ride_id, participant_id)
     except RideNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ride not found.") from error
     except ParticipantNotFoundError as error:
@@ -87,7 +88,7 @@ async def share_location(
 ) -> None:
     """Receive a participant's locations and broadcast them within their ride session."""
     try:
-        if not ride_service.has_participant(ride_id, participant_id):
+        if not await run_in_threadpool(ride_service.has_participant, ride_id, participant_id):
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
             return
     except RideNotFoundError:
@@ -110,7 +111,7 @@ async def share_location(
                 await websocket.send_json({"type": "error", "detail": "Invalid location update."})
                 continue
 
-            if not ride_service.has_participant(ride_id, participant_id):
+            if not await run_in_threadpool(ride_service.has_participant, ride_id, participant_id):
                 await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
                 return
 

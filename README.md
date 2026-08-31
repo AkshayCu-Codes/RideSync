@@ -31,16 +31,20 @@ Before starting it, copy `.env.example` to `.env` and set the Google Maps values
 In a second terminal, start the backend:
 
 ```bash
+docker compose up -d database
 cd backend
 python -m venv .venv
 .venv\\Scripts\\activate
 pip install -e .[dev]
+alembic upgrade head
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
 The API liveness endpoint is available at `http://localhost:8000/health`. Backend settings are read from environment variables. For local browser access, set `BACKEND_CORS_ORIGINS` to a comma-separated list of permitted frontend origins; production deployments should use only their explicit HTTPS origins.
 
 The database readiness endpoint is available at `http://localhost:8000/health/database`. For local containerised development, Docker Compose starts PostgreSQL 16 with a persistent named volume. The default development credentials are listed in `.env.example`; use unique secrets in every non-local environment.
+
+Apply `alembic upgrade head` as an explicit deployment step before starting a production API release. This keeps schema changes observable and separate from application startup.
 
 Alternatively, copy `.env.example` to `.env` and run:
 
@@ -50,7 +54,7 @@ docker compose up --build
 
 ## Milestone status
 
-Milestone 5 adds real-time location sharing: joined riders publish browser geolocation over a ride-scoped WebSocket channel and see other active participants on the map. Session state, live locations, and WebSocket connections are intentionally process-local; database persistence, authentication, and horizontally scalable WebSocket infrastructure have not yet been implemented.
+Milestone 6 adds PostgreSQL-backed ride-session persistence with SQLAlchemy and Alembic migrations. Ride and participant data now survives API process restarts once the database is running; live WebSocket connections and latest locations remain intentionally process-local. Authentication and horizontally scalable WebSocket infrastructure have not yet been implemented.
 
 ## Progress
 
@@ -69,3 +73,7 @@ Riders can create a session, join it with a display name, leave it, and share a 
 ### Milestone 5 — Real-time location sharing
 
 Joined riders share their current browser location with active participants in the same ride. New participants receive a snapshot of current locations, and the client reconnects after transient connection loss.
+
+### Milestone 6 — Persistent ride sessions
+
+Ride sessions and participants are stored in PostgreSQL through transactional SQLAlchemy services. Alembic tracks the database schema, with migrations run explicitly before application deployment.
