@@ -40,6 +40,8 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 The API liveness endpoint is available at `http://localhost:8000/health`. Backend settings are read from environment variables. For local browser access, set `BACKEND_CORS_ORIGINS` to a comma-separated list of permitted frontend origins; production deployments should use only their explicit HTTPS origins.
 
+The database readiness endpoint is available at `http://localhost:8000/health/database`. For local containerised development, Docker Compose starts PostgreSQL 16 with a persistent named volume. The default development credentials are listed in `.env.example`; use unique secrets in every non-local environment.
+
 Alternatively, copy `.env.example` to `.env` and run:
 
 ```bash

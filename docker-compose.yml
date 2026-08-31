@@ -26,3 +26,27 @@ services:
       BACKEND_ENVIRONMENT: ${BACKEND_ENVIRONMENT:-development}
       BACKEND_LOG_LEVEL: ${BACKEND_LOG_LEVEL:-INFO}
       BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-http://localhost:5176,http://127.0.0.1:5176}
+      BACKEND_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ridesync}:${POSTGRES_PASSWORD:-ridesync}@database:5432/${POSTGRES_DB:-ridesync}
+    depends_on:
+      database:
+        condition: service_healthy
+
+  database:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ridesync}
+      POSTGRES_USER: ${POSTGRES_USER:-ridesync}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ridesync}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
