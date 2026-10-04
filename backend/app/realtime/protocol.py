@@ -5,6 +5,13 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 
+class AuthenticateMessage(BaseModel):
+    """The first message a participant must send to authorise a location channel."""
+
+    type: Literal["auth"]
+    token: str = Field(min_length=1, max_length=256)
+
+
 class LocationUpdateMessage(BaseModel):
     """A location update sent by a connected participant."""
 

@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { createRide, joinRide, leaveRide, type Participant, type Ride } from '../api/rides'
+import { createRide, joinRide, leaveRide, type JoinedParticipant, type Ride } from '../api/rides'
 
 type RideSessionState = {
   ride?: Ride
-  participant?: Participant
+  participant?: JoinedParticipant
   error?: string
   isCreating: boolean
   isJoining: boolean
@@ -59,7 +59,7 @@ export function useRideSession() {
     setState((current) => ({ ...current, error: undefined, isLeaving: true }))
 
     try {
-      await leaveRide(state.participant.ride_id, state.participant.id)
+      await leaveRide(state.participant)
       setState((current) => ({ ...current, participant: undefined, isLeaving: false }))
       return true
     } catch (error) {

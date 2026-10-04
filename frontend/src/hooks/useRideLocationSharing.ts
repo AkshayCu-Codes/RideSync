@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Participant } from '../api/rides'
+import type { JoinedParticipant } from '../api/rides'
 import { environment } from '../config/environment'
 import type { ParticipantLocation } from '../location/types'
 import type { Coordinates } from './useGeolocation'
@@ -29,6 +29,7 @@ type ServerMessage =
 
 const LOCATION_UPDATE_INTERVAL_MS = 2_000
 const MAX_RECONNECT_DELAY_MS = 30_000
+const POLICY_VIOLATION_CLOSE_CODE = 1008
 
 function toParticipantLocation(message: ParticipantLocationPayload): ParticipantLocation {
   return {
@@ -48,7 +49,7 @@ function getLocationErrorMessage(error: GeolocationPositionError): string {
   return 'Your live location is currently unavailable.'
 }
 
-export function useRideLocationSharing(participant?: Participant): LocationSharingState {
+export function useRideLocationSharing(participant?: JoinedParticipant): LocationSharingState {
   const [state, setState] = useState<LocationSharingState>({
     locations: [],
     status: 'idle',
@@ -129,9 +130,7 @@ export function useRideLocationSharing(participant?: Participant): LocationShari
       socket = new WebSocket(websocketUrl)
 
       socket.onopen = () => {
-        reconnectAttempt = 0
-        setState((current) => ({ ...current, status: 'connected' }))
-        startWatchingLocation()
+        socket?.send(JSON.stringify({ type: 'auth', token: activeParticipant.access_token }))
       }
 
       socket.onmessage = (event) => {
@@ -143,10 +142,14 @@ export function useRideLocationSharing(participant?: Participant): LocationShari
         }
 
         if (message.type === 'ride.location.snapshot') {
+          // The server only sends the snapshot after the auth message is accepted.
+          reconnectAttempt = 0
           setState((current) => ({
             ...current,
             locations: message.locations.map(toParticipantLocation),
+            status: 'connected',
           }))
+          if (watchId === undefined) startWatchingLocation()
         }
 
         if (message.type === 'participant.location') {
@@ -183,9 +186,21 @@ export function useRideLocationSharing(participant?: Participant): LocationShari
         }))
       }
 
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         stopWatchingLocation()
-        if (active) scheduleReconnect()
+        if (!active) return
+
+        if (event.code === POLICY_VIOLATION_CLOSE_CODE) {
+          setState((current) => ({
+            ...current,
+            error: 'Your ride access is no longer valid. Rejoin the ride to share your location.',
+            locations: [],
+            status: 'idle',
+          }))
+          return
+        }
+
+        scheduleReconnect()
       }
     }
 
@@ -197,7 +212,7 @@ export function useRideLocationSharing(participant?: Participant): LocationShari
       stopWatchingLocation()
       socket?.close()
     }
-  }, [participant?.id, participant?.ride_id])
+  }, [participant?.id, participant?.ride_id, participant?.access_token])
 
   return state
 }

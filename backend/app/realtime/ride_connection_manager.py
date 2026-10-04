@@ -39,9 +39,7 @@ class RideConnectionManager:
     async def connect(
         self, ride_id: UUID, participant_id: UUID, websocket: WebSocket
     ) -> list[ParticipantLocation]:
-        """Accept and register a participant connection, returning the current snapshot."""
-        await websocket.accept()
-
+        """Register an accepted, authenticated connection, returning the current snapshot."""
         async with self._lock:
             ride_connections = self._connections.setdefault(ride_id, {})
             ride_connections[participant_id] = websocket

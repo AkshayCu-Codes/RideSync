@@ -13,6 +13,10 @@ export type Participant = {
   joined_at: string
 }
 
+export type JoinedParticipant = Participant & {
+  access_token: string
+}
+
 export type LeaveRideResult = {
   participant_id: string
   ride_id: string
@@ -23,10 +27,23 @@ type ApiErrorResponse = {
   detail?: string
 }
 
-async function request<T>(path: string, method: 'POST' | 'DELETE', body?: object): Promise<T> {
+type RequestOptions = {
+  body?: object
+  accessToken?: string
+}
+
+async function request<T>(
+  path: string,
+  method: 'POST' | 'DELETE',
+  { body, accessToken }: RequestOptions = {},
+): Promise<T> {
+  const headers: Record<string, string> = {}
+  if (body) headers['Content-Type'] = 'application/json'
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+
   const response = await fetch(`${environment.apiBaseUrl}${path}`, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers,
     body: body ? JSON.stringify(body) : undefined,
   })
 
@@ -39,18 +56,19 @@ async function request<T>(path: string, method: 'POST' | 'DELETE', body?: object
 }
 
 export function createRide(name: string): Promise<Ride> {
-  return request<Ride>('/api/v1/rides', 'POST', { name })
+  return request<Ride>('/api/v1/rides', 'POST', { body: { name } })
 }
 
-export function joinRide(rideId: string, displayName: string): Promise<Participant> {
-  return request<Participant>(`/api/v1/rides/${rideId}/participants`, 'POST', {
-    display_name: displayName,
+export function joinRide(rideId: string, displayName: string): Promise<JoinedParticipant> {
+  return request<JoinedParticipant>(`/api/v1/rides/${rideId}/participants`, 'POST', {
+    body: { display_name: displayName },
   })
 }
 
-export function leaveRide(rideId: string, participantId: string): Promise<LeaveRideResult> {
+export function leaveRide(participant: JoinedParticipant): Promise<LeaveRideResult> {
   return request<LeaveRideResult>(
-    `/api/v1/rides/${rideId}/participants/${participantId}`,
+    `/api/v1/rides/${participant.ride_id}/participants/${participant.id}`,
     'DELETE',
+    { accessToken: participant.access_token },
   )
 }

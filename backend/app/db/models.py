@@ -34,6 +34,7 @@ class ParticipantRecord(Base):
         ForeignKey("rides.id", ondelete="CASCADE"), nullable=False
     )
     display_name: Mapped[str] = mapped_column(String(50), nullable=False)
+    access_token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     joined_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

@@ -1,30 +1,43 @@
+import asyncio
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
 from starlette.concurrency import run_in_threadpool
 
-from app.api.dependencies import get_ride_connection_manager, get_ride_service
+from app.api.dependencies import (
+    get_participant_access_token,
+    get_ride_connection_manager,
+    get_ride_service,
+)
 from app.api.v1.schemas.rides import (
     CreateRideRequest,
+    JoinedParticipantResponse,
     JoinRideRequest,
     LeaveRideResponse,
-    ParticipantResponse,
     RideResponse,
 )
-from app.realtime.protocol import LocationUpdateMessage, RideLocationSnapshotMessage
+from app.realtime.protocol import (
+    AuthenticateMessage,
+    LocationUpdateMessage,
+    RideLocationSnapshotMessage,
+)
 from app.realtime.ride_connection_manager import RideConnectionManager
 from app.services.ride_service import (
+    ParticipantAuthenticationError,
     ParticipantNotFoundError,
     RideNotFoundError,
     SqlAlchemyRideService,
 )
+
+WEBSOCKET_AUTHENTICATION_TIMEOUT_SECONDS = 10
 
 router = APIRouter(prefix="/rides", tags=["rides"])
 RideService = Annotated[SqlAlchemyRideService, Depends(get_ride_service)]
 RideConnectionManagerDependency = Annotated[
     RideConnectionManager, Depends(get_ride_connection_manager)
 ]
+ParticipantAccessToken = Annotated[str, Depends(get_participant_access_token)]
 
 
 @router.post("", response_model=RideResponse, status_code=status.HTTP_201_CREATED)
@@ -38,15 +51,15 @@ async def create_ride(
 
 @router.post(
     "/{ride_id}/participants",
-    response_model=ParticipantResponse,
+    response_model=JoinedParticipantResponse,
     status_code=status.HTTP_201_CREATED,
 )
 async def join_ride(
     ride_id: UUID,
     request: JoinRideRequest,
     ride_service: RideService,
-) -> ParticipantResponse:
-    """Add a participant to a ride session."""
+) -> JoinedParticipantResponse:
+    """Add a participant to a ride session and issue their access token."""
     try:
         return await run_in_threadpool(ride_service.join_ride, ride_id, request.display_name)
     except RideNotFoundError as error:
@@ -60,18 +73,25 @@ async def join_ride(
 async def leave_ride(
     ride_id: UUID,
     participant_id: UUID,
+    access_token: ParticipantAccessToken,
     ride_service: RideService,
     connection_manager: RideConnectionManagerDependency,
 ) -> LeaveRideResponse:
-    """Remove a participant from a ride session."""
+    """Remove the authenticated participant from a ride session."""
     try:
-        await run_in_threadpool(ride_service.leave_ride, ride_id, participant_id)
+        await run_in_threadpool(ride_service.leave_ride, ride_id, participant_id, access_token)
     except RideNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ride not found.") from error
     except ParticipantNotFoundError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Participant not found in this ride.",
+        ) from error
+    except ParticipantAuthenticationError as error:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid participant access token.",
+            headers={"WWW-Authenticate": "Bearer"},
         ) from error
 
     await connection_manager.disconnect_participant(ride_id, participant_id)
@@ -86,12 +106,32 @@ async def share_location(
     ride_service: RideService,
     connection_manager: RideConnectionManagerDependency,
 ) -> None:
-    """Receive a participant's locations and broadcast them within their ride session."""
+    """Receive a participant's locations and broadcast them within their ride session.
+
+    Browsers cannot attach headers to WebSocket handshakes, and query-string tokens leak into
+    access logs, so the participant authenticates with an initial ``auth`` message instead.
+    """
+    await websocket.accept()
     try:
-        if not await run_in_threadpool(ride_service.has_participant, ride_id, participant_id):
-            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
-            return
-    except RideNotFoundError:
+        payload = await asyncio.wait_for(
+            websocket.receive_json(), timeout=WEBSOCKET_AUTHENTICATION_TIMEOUT_SECONDS
+        )
+        authentication = AuthenticateMessage.model_validate(payload)
+        await run_in_threadpool(
+            ride_service.authenticate_participant,
+            ride_id,
+            participant_id,
+            authentication.token,
+        )
+    except WebSocketDisconnect:
+        return
+    except (
+        TimeoutError,
+        ValueError,
+        RideNotFoundError,
+        ParticipantNotFoundError,
+        ParticipantAuthenticationError,
+    ):
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 

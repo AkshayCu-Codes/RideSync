@@ -37,6 +37,17 @@ class ParticipantResponse(BaseModel):
     joined_at: datetime
 
 
+class JoinedParticipantResponse(ParticipantResponse):
+    """A newly joined participant together with their one-time access credential."""
+
+    access_token: str = Field(
+        description=(
+            "Bearer token authorising this participant. It is returned only once and must be "
+            "presented to leave the ride or share a live location."
+        )
+    )
+
+
 class LeaveRideResponse(BaseModel):
     """Confirmation returned after a participant leaves a ride session."""
 

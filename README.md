@@ -42,7 +42,7 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 The API liveness endpoint is available at `http://localhost:8000/health`. Backend settings are read from environment variables. For local browser access, set `BACKEND_CORS_ORIGINS` to a comma-separated list of permitted frontend origins; production deployments should use only their explicit HTTPS origins.
 
-The database readiness endpoint is available at `http://localhost:8000/health/database`. For local containerised development, Docker Compose starts PostgreSQL 16 with a persistent named volume. The default development credentials are listed in `.env.example`; use unique secrets in every non-local environment.
+The database readiness endpoint is available at `http://localhost:8000/health/database`. For local containerised development, Docker Compose starts PostgreSQL 16 with a persistent named volume on host port `5436` by default, avoiding occupied local PostgreSQL ports. The default development credentials are listed in `.env.example`; use unique secrets in every non-local environment.
 
 Apply `alembic upgrade head` as an explicit deployment step before starting a production API release. This keeps schema changes observable and separate from application startup.
 
@@ -56,7 +56,7 @@ docker compose up --build
 
 ## Milestone status
 
-Milestone 6 adds PostgreSQL-backed ride-session persistence with SQLAlchemy and Alembic migrations. Ride and participant data now survives API process restarts once the database is running; live WebSocket connections and latest locations remain intentionally process-local. Authentication and horizontally scalable WebSocket infrastructure have not yet been implemented.
+Milestone 7 secures ride participation with per-participant access tokens. Leaving a ride and sharing a live location now require the credential issued when the rider joined, so knowing a participant ID is no longer enough to act as that rider. Ride and participant data persists in PostgreSQL; live WebSocket connections and latest locations remain intentionally process-local. User accounts and horizontally scalable WebSocket infrastructure have not yet been implemented.
 
 ## Progress
 
@@ -79,3 +79,7 @@ Joined riders share their current browser location with active participants in t
 ### Milestone 6 — Persistent ride sessions
 
 Ride sessions and participants are stored in PostgreSQL through transactional SQLAlchemy services. Alembic tracks the database schema, with migrations run explicitly before application deployment.
+
+### Milestone 7 — Participant access tokens
+
+Joining a ride returns a one-time `access_token`; only its SHA-256 hash is stored. Clients send it as an `Authorization: Bearer` header when leaving a ride, and as the first WebSocket message (`{"type": "auth", "token": "..."}`) before location sharing begins — browsers cannot set WebSocket headers, and query-string tokens would leak into access logs. Unauthenticated sockets are closed with code `1008` after an invalid first message or a 10-second timeout. Participants created before this migration cannot authenticate and must rejoin.
