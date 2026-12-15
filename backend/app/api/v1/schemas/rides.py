@@ -48,6 +48,14 @@ class JoinedParticipantResponse(ParticipantResponse):
     )
 
 
+class ShareLocationRequest(BaseModel):
+    """A participant location reported over HTTP by a background or native client."""
+
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    accuracy: float | None = Field(default=None, ge=0)
+
+
 class LeaveRideResponse(BaseModel):
     """Confirmation returned after a participant leaves a ride session."""
 

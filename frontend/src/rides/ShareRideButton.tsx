@@ -1,11 +1,12 @@
 import { useState } from 'react'
+import { environment } from '../config/environment'
 
 type ShareRideButtonProps = {
   rideId: string
 }
 
 function getRideShareUrl(rideId: string): string {
-  const url = new URL(window.location.href)
+  const url = new URL(environment.publicAppUrl ?? window.location.href)
   url.searchParams.set('rideId', rideId)
   return url.toString()
 }

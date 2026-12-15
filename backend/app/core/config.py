@@ -10,7 +10,7 @@ class Settings(BaseSettings):
 
     environment: str = "development"
     log_level: str = "INFO"
-    cors_origins: str = "http://localhost:5176,http://127.0.0.1:5176"
+    cors_origins: str = "http://localhost:5176,http://127.0.0.1:5176,http://localhost"
     database_url: str = "postgresql+psycopg://ridesync:ridesync@localhost:5436/ridesync"
 
     @property

@@ -16,6 +16,7 @@ from app.api.v1.schemas.rides import (
     JoinRideRequest,
     LeaveRideResponse,
     RideResponse,
+    ShareLocationRequest,
 )
 from app.realtime.protocol import (
     AuthenticateMessage,
@@ -96,6 +97,52 @@ async def leave_ride(
 
     await connection_manager.disconnect_participant(ride_id, participant_id)
     return LeaveRideResponse(participant_id=participant_id, ride_id=ride_id)
+
+
+@router.post(
+    "/{ride_id}/participants/{participant_id}/locations",
+    response_model=RideLocationSnapshotMessage,
+)
+async def report_location(
+    ride_id: UUID,
+    participant_id: UUID,
+    request: ShareLocationRequest,
+    access_token: ParticipantAccessToken,
+    ride_service: RideService,
+    connection_manager: RideConnectionManagerDependency,
+) -> RideLocationSnapshotMessage:
+    """Record a location and return the other riders' latest locations.
+
+    Native background services cannot hold a WebSocket open reliably while the device is
+    locked, so they report over HTTP and receive the ride snapshot in the same round trip.
+    Updates are still broadcast to riders connected over WebSocket.
+    """
+    try:
+        await run_in_threadpool(
+            ride_service.authenticate_participant, ride_id, participant_id, access_token
+        )
+    except RideNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ride not found.") from error
+    except ParticipantNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Participant not found in this ride.",
+        ) from error
+    except ParticipantAuthenticationError as error:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid participant access token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from error
+
+    others = await connection_manager.update_location(
+        ride_id=ride_id,
+        participant_id=participant_id,
+        latitude=request.latitude,
+        longitude=request.longitude,
+        accuracy=request.accuracy,
+    )
+    return RideLocationSnapshotMessage(locations=[location.to_message() for location in others])
 
 
 @router.websocket("/{ride_id}/participants/{participant_id}/location")

@@ -90,8 +90,47 @@ body {
 .ride-controls__membership {
   align-items: center;
   display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
   justify-content: space-between;
+}
+
+.ride-controls__group-status,
+.overlay-prompt {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* Glanceable status: colour carries the meaning, matching the Android overlay bubble. */
+.ride-controls__group-status {
+  border-left: 0.375rem solid #5f6368;
+  font-size: 1rem;
+  font-weight: 600;
+  padding: 0.25rem 0 0.25rem 0.625rem;
+}
+
+.ride-controls__group-status--together {
+  border-color: #1e8e3e;
+}
+
+.ride-controls__group-status--spread {
+  border-color: #c25e00;
+}
+
+.ride-controls__group-status--attention,
+.ride-controls__group-status--offline {
+  border-color: #c5221f;
+}
+
+.overlay-prompt {
+  background: #eef4ff;
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+}
+
+.overlay-prompt p {
+  font-size: 0.875rem;
+  margin: 0 0 0.5rem;
 }
 
 .ride-controls__membership .ride-controls__success {

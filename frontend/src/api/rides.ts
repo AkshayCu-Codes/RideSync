@@ -27,6 +27,16 @@ type ApiErrorResponse = {
   detail?: string
 }
 
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
 type RequestOptions = {
   body?: object
   accessToken?: string
@@ -49,7 +59,7 @@ async function request<T>(
 
   if (!response.ok) {
     const error = (await response.json().catch(() => ({}))) as ApiErrorResponse
-    throw new Error(error.detail ?? 'RideSync could not complete that request.')
+    throw new ApiError(error.detail ?? 'RideSync could not complete that request.', response.status)
   }
 
   return (await response.json()) as T

@@ -1,5 +1,5 @@
 import { useGeolocation } from './hooks/useGeolocation'
-import { useRideLocationSharing } from './hooks/useRideLocationSharing'
+import { useLiveLocations } from './hooks/useLiveLocations'
 import { useRideSession } from './hooks/useRideSession'
 import { GoogleMap } from './maps/GoogleMap'
 import { RideSessionControls } from './rides/RideSessionControls'
@@ -7,7 +7,7 @@ import { RideSessionControls } from './rides/RideSessionControls'
 function App() {
   const location = useGeolocation()
   const rideSession = useRideSession()
-  const locationSharing = useRideLocationSharing(rideSession.participant)
+  const locationSharing = useLiveLocations(rideSession.participant)
 
   return (
     <main className="app-shell">

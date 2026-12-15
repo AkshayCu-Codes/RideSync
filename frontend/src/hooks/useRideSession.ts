@@ -1,5 +1,12 @@
 import { useState } from 'react'
-import { createRide, joinRide, leaveRide, type JoinedParticipant, type Ride } from '../api/rides'
+import {
+  ApiError,
+  createRide,
+  joinRide,
+  leaveRide,
+  type JoinedParticipant,
+  type Ride,
+} from '../api/rides'
 
 type RideSessionState = {
   ride?: Ride
@@ -10,14 +17,41 @@ type RideSessionState = {
   isLeaving: boolean
 }
 
-const initialState: RideSessionState = {
-  isCreating: false,
-  isJoining: false,
-  isLeaving: false,
+const PARTICIPANT_STORAGE_KEY = 'ridesync.participant'
+
+/** Restores the joined ride so a reload, or reopening the app from the overlay, keeps it. */
+function loadStoredParticipant(): JoinedParticipant | undefined {
+  try {
+    const stored = localStorage.getItem(PARTICIPANT_STORAGE_KEY)
+    return stored ? (JSON.parse(stored) as JoinedParticipant) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function storeParticipant(participant: JoinedParticipant | undefined) {
+  try {
+    if (participant) {
+      localStorage.setItem(PARTICIPANT_STORAGE_KEY, JSON.stringify(participant))
+    } else {
+      localStorage.removeItem(PARTICIPANT_STORAGE_KEY)
+    }
+  } catch {
+    // Storage can be unavailable (private browsing); the session then lasts for this page only.
+  }
+}
+
+function isMembershipGone(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 401 || error.status === 404)
 }
 
 export function useRideSession() {
-  const [state, setState] = useState<RideSessionState>(initialState)
+  const [state, setState] = useState<RideSessionState>(() => ({
+    participant: loadStoredParticipant(),
+    isCreating: false,
+    isJoining: false,
+    isLeaving: false,
+  }))
 
   async function create(name: string) {
     setState((current) => ({ ...current, error: undefined, isCreating: true }))
@@ -41,6 +75,7 @@ export function useRideSession() {
 
     try {
       const participant = await joinRide(rideId, displayName)
+      storeParticipant(participant)
       setState((current) => ({ ...current, participant, isJoining: false }))
       return participant
     } catch (error) {
@@ -60,9 +95,17 @@ export function useRideSession() {
 
     try {
       await leaveRide(state.participant)
+      storeParticipant(undefined)
       setState((current) => ({ ...current, participant: undefined, isLeaving: false }))
       return true
     } catch (error) {
+      if (isMembershipGone(error)) {
+        // The server no longer knows this membership, so there is nothing left to leave.
+        storeParticipant(undefined)
+        setState((current) => ({ ...current, participant: undefined, isLeaving: false }))
+        return true
+      }
+
       setState((current) => ({
         ...current,
         error: error instanceof Error ? error.message : 'Unable to leave the ride.',

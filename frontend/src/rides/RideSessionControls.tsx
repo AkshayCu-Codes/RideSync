@@ -1,10 +1,14 @@
 import { type FormEvent, useState } from 'react'
-import type { LocationSharingStatus } from '../hooks/useRideLocationSharing'
+import type {
+  LocationSharingState,
+  LocationSharingStatus,
+} from '../hooks/useRideLocationSharing'
 import type { useRideSession } from '../hooks/useRideSession'
+import { OverlayPermissionPrompt } from './OverlayPermissionPrompt'
 import { ShareRideButton } from './ShareRideButton'
 
 type RideSessionControlsProps = {
-  locationSharing: { error?: string; status: LocationSharingStatus }
+  locationSharing: LocationSharingState
   session: ReturnType<typeof useRideSession>
 }
 
@@ -114,6 +118,14 @@ export function RideSessionControls({ locationSharing, session }: RideSessionCon
           <p className="ride-controls__location-status" role="status">
             {getLocationSharingMessage(locationSharing.status)}
           </p>
+          {locationSharing.groupStatus && (
+            <p
+              className={`ride-controls__group-status ride-controls__group-status--${locationSharing.groupStatus.level}`}
+            >
+              {locationSharing.groupStatus.summary}
+            </p>
+          )}
+          <OverlayPermissionPrompt />
           {locationSharing.error && (
             <p className="ride-controls__error" role="alert">{locationSharing.error}</p>
           )}

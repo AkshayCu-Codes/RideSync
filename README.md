@@ -54,9 +54,28 @@ Alternatively, copy `.env.example` to `.env` and run:
 docker compose up --build
 ```
 
+## Android app
+
+The Android app wraps the web client with [Capacitor](https://capacitorjs.com/) and adds a native foreground service, so riders keep sharing their location while Google Maps (or any other app) is open or the phone is locked. A small floating bubble is drawn over other apps showing the group's state at a glance — colour for status (green together, orange spread out, red lost signal or offline) and one number for the furthest rider — with vibration and a tone when the state changes.
+
+Requirements: Android Studio (bundles the JDK and Android SDK) and an emulator or a phone with USB debugging enabled.
+
+```bash
+cp .env.android.example .env.android   # set VITE_API_BASE_URL for the emulator or your phone
+docker compose up -d                   # API on the host port from BACKEND_PORT
+cd frontend
+npm install
+npm run android:sync                   # build the web app and copy it into android/
+npm run android:open                   # open in Android Studio, then Run
+```
+
+The emulator reaches the host machine at `10.0.2.2`; a physical phone must be on the same Wi-Fi and use the PC's LAN address (allow the API port through the Windows firewall). Debug builds allow plain HTTP to the development API; release builds require HTTPS. The Google Maps browser key must also allow the `http://localhost/*` referrer, which is the app's WebView origin.
+
+After joining a ride, the app asks for location and notification permission, and offers a button to allow the status bubble ("Display over other apps"). Tracking runs as a location foreground service started while the app is visible, so the separate background-location permission is not needed.
+
 ## Milestone status
 
-Milestone 7 secures ride participation with per-participant access tokens. Leaving a ride and sharing a live location now require the credential issued when the rider joined, so knowing a participant ID is no longer enough to act as that rider. Ride and participant data persists in PostgreSQL; live WebSocket connections and latest locations remain intentionally process-local. User accounts and horizontally scalable WebSocket infrastructure have not yet been implemented.
+Milestone 8 adds a native Android app whose background service keeps sharing location while riders navigate in another app, with a glanceable group-status bubble drawn over it. Since Milestone 7, leaving a ride and sharing a location require the participant access token issued on joining. Ride and participant data persists in PostgreSQL; live WebSocket connections and latest locations remain intentionally process-local. User accounts and horizontally scalable WebSocket infrastructure have not yet been implemented.
 
 ## Progress
 
@@ -83,3 +102,7 @@ Ride sessions and participants are stored in PostgreSQL through transactional SQ
 ### Milestone 7 — Participant access tokens
 
 Joining a ride returns a one-time `access_token`; only its SHA-256 hash is stored. Clients send it as an `Authorization: Bearer` header when leaving a ride, and as the first WebSocket message (`{"type": "auth", "token": "..."}`) before location sharing begins — browsers cannot set WebSocket headers, and query-string tokens would leak into access logs. Unauthenticated sockets are closed with code `1008` after an invalid first message or a 10-second timeout. Participants created before this migration cannot authenticate and must rejoin.
+
+### Milestone 8 — Native Android tracking and navigation overlay
+
+A Capacitor Android app adds a location foreground service that reports through `POST /api/v1/rides/{ride_id}/participants/{participant_id}/locations`; each report returns the other riders' latest locations, so a single request both sends and receives. The service summarises the group into a glanceable status shown in a draggable overlay bubble over navigation apps, in the ongoing notification, and through vibration and sound on changes. The joined ride is kept on the device so reopening the app from the bubble resumes it.

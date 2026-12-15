@@ -1,24 +1,23 @@
 import { useEffect, useState } from 'react'
 import type { JoinedParticipant } from '../api/rides'
 import { environment } from '../config/environment'
-import type { ParticipantLocation } from '../location/types'
+import {
+  toParticipantLocation,
+  type ParticipantLocation,
+  type ParticipantLocationPayload,
+} from '../location/types'
+import type { GroupStatus } from '../native/rideTracking'
 import type { Coordinates } from './useGeolocation'
 
 export type LocationSharingStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting'
 
-type LocationSharingState = {
+export type LocationSharingState = {
   currentLocation?: Coordinates
   error?: string
+  /** Glanceable group summary; only provided by native tracking. */
+  groupStatus?: GroupStatus
   locations: ParticipantLocation[]
   status: LocationSharingStatus
-}
-
-type ParticipantLocationPayload = {
-  participant_id: string
-  latitude: number
-  longitude: number
-  accuracy?: number | null
-  updated_at: string
 }
 
 type ServerMessage =
@@ -30,16 +29,6 @@ type ServerMessage =
 const LOCATION_UPDATE_INTERVAL_MS = 2_000
 const MAX_RECONNECT_DELAY_MS = 30_000
 const POLICY_VIOLATION_CLOSE_CODE = 1008
-
-function toParticipantLocation(message: ParticipantLocationPayload): ParticipantLocation {
-  return {
-    participantId: message.participant_id,
-    latitude: message.latitude,
-    longitude: message.longitude,
-    accuracy: message.accuracy ?? undefined,
-    updatedAt: message.updated_at,
-  }
-}
 
 function getLocationErrorMessage(error: GeolocationPositionError): string {
   if (error.code === error.PERMISSION_DENIED) {

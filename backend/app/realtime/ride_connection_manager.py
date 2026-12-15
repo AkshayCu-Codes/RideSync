@@ -56,8 +56,12 @@ class RideConnectionManager:
         latitude: float,
         longitude: float,
         accuracy: float | None,
-    ) -> None:
-        """Store and broadcast a participant's latest location to other riders."""
+    ) -> list[ParticipantLocation]:
+        """Store and broadcast a participant's latest location to other riders.
+
+        Returns the other riders' latest locations so polling clients can send and receive
+        in a single request.
+        """
         location = ParticipantLocation(
             participant_id=participant_id,
             latitude=latitude,
@@ -67,7 +71,13 @@ class RideConnectionManager:
         )
 
         async with self._lock:
-            self._locations.setdefault(ride_id, {})[participant_id] = location
+            ride_locations = self._locations.setdefault(ride_id, {})
+            ride_locations[participant_id] = location
+            others = [
+                other_location
+                for other_participant_id, other_location in ride_locations.items()
+                if other_participant_id != participant_id
+            ]
             recipients = [
                 websocket
                 for recipient_id, websocket in self._connections.get(ride_id, {}).items()
@@ -75,6 +85,7 @@ class RideConnectionManager:
             ]
 
         await self._send_to_all(recipients, location.to_message().model_dump(mode="json"))
+        return others
 
     async def disconnect(self, ride_id: UUID, participant_id: UUID) -> None:
         """Remove a participant connection and notify the remaining riders."""
